@@ -1,0 +1,7 @@
+# personal holdings (PC preview) and local build tools
+portfolio.json
+.build-tools/
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
