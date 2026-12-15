@@ -4,7 +4,8 @@ Android app to track NSE, BSE and US stock holdings across several accounts (for
 
 - Any number of accounts, each with its own **Indian (NSE + BSE)** and **US** stock lists (quantity and average price)
 - **Overall total** for India + US in ₹: current value, amount invested, total P&L, plus separate India and US figures
-- Live **USD → INR** rate at the top; US holdings are converted at this rate
+- Live **USD → INR** rate at the top; US stocks are shown in $ and ₹
+- Optional **USD → INR rate when bought** for each US stock: ₹ invested and ₹ P&L use your real buy rate, split into stock gain and currency gain
 - Refreshes prices **every minute** while the app is open; the **Today's Change** card turns green or red
 - Search tickers by company name when adding a stock (e.g. "hdfc" → HDFCBANK on NSE or BSE)
 - Backup / restore of your data as text
