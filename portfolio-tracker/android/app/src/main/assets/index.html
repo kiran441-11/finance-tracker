@@ -10,18 +10,18 @@
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font-family:Roboto, system-ui, sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
   header { position:sticky; top:0; z-index:5; background:#0b0f19; border-bottom:1px solid var(--line); padding:10px 14px; }
-  .hrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .hrow { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   .title { font-size:17px; font-weight:600; }
   .fx { font-size:13px; color:var(--muted); } .fx b { color:var(--text); font-size:16px; }
-  .status { font-size:11px; color:var(--muted); margin-top:4px; display:flex; justify-content:space-between; }
+  .status { font-size:11px; color:var(--muted); margin-top:4px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   main { padding:12px 12px 40px; max-width:700px; margin:0 auto; }
   .hero { border-radius:14px; padding:16px; border:2px solid var(--line); background:var(--card); margin-bottom:10px; }
   .hero.pos { border-color:var(--pos); background:linear-gradient(135deg,#123222,#171e2e 60%); }
   .hero.neg { border-color:var(--neg); background:linear-gradient(135deg,#3a1518,#171e2e 60%); }
   .hero .lbl { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
   .hero .big { font-size:30px; font-weight:700; margin:4px 0; }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-bottom:14px; }
+  .card { min-width:0; overflow-wrap:anywhere; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
   .card .lbl { color:var(--muted); font-size:11px; text-transform:uppercase; }
   .card .val { font-size:17px; font-weight:600; margin-top:3px; }
   .card .sub { font-size:12px; color:var(--muted); margin-top:2px; }
@@ -42,9 +42,9 @@
   .shead .s { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5; }
   .stock { display:flex; justify-content:space-between; padding:10px 12px; border-top:1px solid var(--line); gap:10px; }
   .stock:active { background:var(--card2); }
-  .stock .l, .stock .r { min-width:0; } .stock .r { text-align:right; flex:none; }
+  .stock .l { min-width:0; flex:1; } .stock .r { text-align:right; flex:none; max-width:55%; }
   .stock .sym { font-weight:600; font-size:15px; }
-  .stock .nm { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+  .stock .nm { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .stock .ln { font-size:12px; color:var(--muted); margin-top:2px; }
   .stock .ltp { font-weight:600; font-size:15px; }
   .empty { padding:14px; color:var(--muted); text-align:center; font-size:13px; border-top:1px solid var(--line); }
@@ -63,6 +63,12 @@
   .res { padding:10px; border-bottom:1px solid var(--line); background:#0b0f19; font-size:14px; }
   .res:active { background:var(--card2); }
   .res .muted { display:block; font-size:12px; margin-top:2px; }
+  .tag { font-size:10px; font-weight:600; padding:1px 5px; border-radius:4px; margin-left:6px; vertical-align:middle;
+         background:#1e3a8a; color:#bfdbfe; }
+  .tag.bse { background:#7c2d12; color:#fed7aa; }
+  .seg { display:flex; gap:0; } .seg button { flex:1; border-radius:0; padding:10px; font-size:15px; }
+  .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); }
   .msg { color:#f59e0b; font-size:13px; margin-top:8px; min-height:16px; }
   .link { color:var(--accent); text-decoration:none; }
 </style>
@@ -117,13 +123,14 @@ const api = {
   }
 };
 
-// Keep only tickers of the chosen market: NSE for India, main US exchanges for US.
+// Keep only tickers of the chosen market: NSE + BSE for India, main US exchanges for US.
 const US_EXCH = ['NMS', 'NYQ', 'NGM', 'NCM', 'ASE', 'PCX', 'BTS', 'NAS', 'NYS'];
 function filterResults(list, mkt) {
   return (list || []).filter(x => ['EQUITY', 'ETF'].includes(x.quoteType) && (mkt === 'india'
-      ? x.exchange === 'NSI' && /\.NS$/.test(x.symbol)
+      ? (x.exchange === 'NSI' && /\.NS$/.test(x.symbol)) || (x.exchange === 'BSE' && /\.BO$/.test(x.symbol))
       : US_EXCH.includes(x.exchange) && !/[.=^]/.test(x.symbol)))
-    .map(x => ({ symbol: mkt === 'india' ? x.symbol.replace(/\.NS$/, '') : x.symbol,
+    .map(x => ({ symbol: mkt === 'india' ? x.symbol.replace(/\.(NS|BO)$/, '') : x.symbol,
+                 ex: mkt === 'india' ? (x.symbol.endsWith('.BO') ? 'BSE' : 'NSE') : '',
                  name: x.shortname || x.longname || '', type: x.quoteType }));
 }
 
@@ -136,40 +143,44 @@ const pct = v => v == null || !isFinite(v) ? '' : (v >= 0 ? '+' : '') + v.toFixe
 const sign = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const signed = (f, v) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ySym = (mkt, s) => mkt === 'india' ? s + '.NS' : s;
+const ySym = (mkt, s, ex) => mkt === 'india' ? s + (ex === 'BSE' ? '.BO' : '.NS') : s;
+const hSym = (mkt, h) => ySym(mkt, h.symbol, h.ex);
+const exTag = (mkt, h) => mkt === 'india' ? `<span class="tag ${h.ex === 'BSE' ? 'bse' : ''}">${h.ex === 'BSE' ? 'BSE' : 'NSE'}</span>` : '';
 const $ = id => document.getElementById(id);
 
 // ---------- calculations ----------
 function calc(list, mkt) {
-  let invested = 0, value = 0, day = 0, prev = 0;
+  let invested = 0, pinv = 0, value = 0, day = 0, prev = 0; // pinv = invested in stocks that have a price
   const rows = list.map(h => {
-    const q = quotes[ySym(mkt, h.symbol)] || {}, inv = h.qty * h.avg;
+    const q = quotes[hSym(mkt, h)] || {}, inv = h.qty * h.avg;
     invested += inv;
     if (q.price == null) return { h, q, inv };
     const val = h.qty * q.price, dchg = h.qty * (q.price - q.prevClose);
-    value += val; day += dchg; prev += h.qty * q.prevClose;
+    pinv += inv; value += val; day += dchg; prev += h.qty * q.prevClose;
     return { h, q, inv, val, dchg, dpct: (q.price / q.prevClose - 1) * 100, pl: val - inv, plpct: inv ? (val / inv - 1) * 100 : 0 };
   });
-  return { rows, invested, value, day, prev, pl: value - invested };
+  return { rows, invested, pinv, value, day, prev, pl: value - pinv };
 }
 function totals(accounts) {
-  const t = { inInv:0, inVal:0, inDay:0, inPrev:0, usInv:0, usVal:0, usDay:0, usPrev:0 };
+  const t = { inPInv:0, usPInv:0, inInv:0, inVal:0, inDay:0, inPrev:0, usInv:0, usVal:0, usDay:0, usPrev:0 };
   accounts.forEach(a => {
     const i = calc(a.india, 'india'), u = calc(a.us, 'us');
+    t.inPInv += i.pinv; t.usPInv += u.pinv;
     t.inInv += i.invested; t.inVal += i.value; t.inDay += i.day; t.inPrev += i.prev;
     t.usInv += u.invested; t.usVal += u.value; t.usDay += u.day; t.usPrev += u.prev;
   });
   const r = fx || 0;
   Object.assign(t, { totInv: t.inInv + t.usInv * r, totVal: t.inVal + t.usVal * r,
                      totDay: t.inDay + t.usDay * r, totPrev: t.inPrev + t.usPrev * r });
-  t.totPL = t.totVal - t.totInv;
+  t.totPInv = t.inPInv + t.usPInv * r;
+  t.totPL = t.totVal - t.totPInv;
   return t;
 }
 const p = (a, b) => b ? a / b * 100 : 0;
 
 // ---------- rendering ----------
 function renderOverall() {
-  const t = totals(data.accounts), inPL = t.inVal - t.inInv, usPL = t.usVal - t.usInv;
+  const t = totals(data.accounts), inPL = t.inVal - t.inPInv, usPL = t.usVal - t.usPInv;
   $('overall').innerHTML = `
     <div class="hero ${sign(t.totDay)}">
       <div class="lbl">Today's Change · India + US</div>
@@ -180,7 +191,7 @@ function renderOverall() {
       <div class="card"><div class="lbl">Current Value</div><div class="val">${inr(t.totVal)}</div>
         <div class="sub">Invested ${inr(t.totInv)}</div></div>
       <div class="card"><div class="lbl">Total P&L</div><div class="val ${sign(t.totPL)}">${signed(inr, t.totPL)}</div>
-        <div class="sub ${sign(t.totPL)}">${pct(p(t.totPL, t.totInv))}</div></div>
+        <div class="sub ${sign(t.totPL)}">${pct(p(t.totPL, t.totPInv))}</div></div>
       <div class="card"><div class="lbl">🇮🇳 India</div><div class="val">${inr(t.inVal)}</div>
         <div class="sub">Today <span class="${sign(t.inDay)}">${signed(inr, t.inDay)} ${pct(p(t.inDay, t.inPrev))}</span></div>
         <div class="sub">P&L <span class="${sign(inPL)}">${signed(inr, inPL)}</span></div></div>
@@ -202,23 +213,23 @@ function renderChips() {
 function section(a, mkt) {
   const isIn = mkt === 'india', m = isIn ? inr : usd, c = calc(a[mkt], mkt);
   const rows = c.rows.map((r, i) => r.q.price == null
-    ? `<div class="stock" data-mkt="${mkt}" data-i="${i}"><div class="l"><div class="sym">${esc(r.h.symbol)}</div>
+    ? `<div class="stock" data-mkt="${mkt}" data-i="${i}"><div class="l"><div class="sym">${esc(r.h.symbol)}${exTag(mkt, r.h)}</div>
          <div class="ln">${r.h.qty} @ ${m(r.h.avg, 2)}</div></div>
          <div class="r"><div class="ln" style="color:#f59e0b">${r.q.error ? 'Quote unavailable' : 'Loading…'}</div></div></div>`
     : `<div class="stock" data-mkt="${mkt}" data-i="${i}">
-        <div class="l"><div class="sym">${esc(r.h.symbol)}</div><div class="nm">${esc(r.q.name || '')}</div>
+        <div class="l"><div class="sym">${esc(r.h.symbol)}${exTag(mkt, r.h)}</div><div class="nm">${esc(r.q.name || '')}</div>
           <div class="ln">${r.h.qty} @ ${m(r.h.avg, 2)} · Inv ${m(r.inv)}</div></div>
         <div class="r"><div class="ltp">${m(r.q.price, 2)} <span class="${sign(r.dpct)}" style="font-size:12px">${pct(r.dpct)}</span></div>
           <div class="ln">Today <span class="${sign(r.dchg)}">${signed(x => m(x, isIn ? 0 : 2), r.dchg)}</span></div>
           <div class="ln">${m(r.val)} · <span class="${sign(r.pl)}">${signed(m, r.pl)} (${pct(r.plpct)})</span></div></div>
       </div>`).join('');
   return `<div class="section">
-    <div class="shead"><div class="t"><span>${isIn ? '🇮🇳 NSE Stocks' : '🇺🇸 US Stocks'}</span><span>${m(c.value)}</span></div>
+    <div class="shead"><div class="t"><span>${isIn ? '🇮🇳 Indian Stocks (NSE + BSE)' : '🇺🇸 US Stocks'}</span><span>${m(c.value)}</span></div>
       <div class="s">Today <span class="${sign(c.day)}">${signed(m, c.day)} ${pct(p(c.day, c.prev))}</span>
-        · P&L <span class="${sign(c.pl)}">${signed(m, c.pl)} ${pct(p(c.pl, c.invested))}</span>
+        · P&L <span class="${sign(c.pl)}">${signed(m, c.pl)} ${pct(p(c.pl, c.pinv))}</span>
         · Inv ${m(c.invested)}${!isIn && fx ? ` · ≈${inr(c.value * fx)}` : ''}</div></div>
-    ${rows || `<div class="empty">No ${isIn ? 'NSE' : 'US'} stocks yet</div>`}
-    <button class="addbtn" data-add="${mkt}">＋ Add ${isIn ? 'NSE' : 'US'} stock</button></div>`;
+    ${rows || `<div class="empty">No ${isIn ? 'Indian' : 'US'} stocks yet</div>`}
+    <button class="addbtn" data-add="${mkt}">＋ Add ${isIn ? 'NSE / BSE' : 'US'} stock</button></div>`;
 }
 
 function renderAccount() {
@@ -230,7 +241,7 @@ function renderAccount() {
       <div class="card"><div class="lbl">Today</div><div class="val ${sign(t.totDay)}">${signed(inr, t.totDay)}</div>
         <div class="sub ${sign(t.totDay)}">${pct(p(t.totDay, t.totPrev))}</div></div>
       <div class="card"><div class="lbl">Value · P&L</div><div class="val">${inr(t.totVal)}</div>
-        <div class="sub ${sign(t.totPL)}">${signed(inr, t.totPL)} ${pct(p(t.totPL, t.totInv))}</div></div>
+        <div class="sub ${sign(t.totPL)}">${signed(inr, t.totPL)} ${pct(p(t.totPL, t.totPInv))}</div></div>
     </div>
     ${section(a, 'india')}${section(a, 'us')}`;
   $('editAcct').onclick = () => accountSheet(a);
@@ -270,8 +281,11 @@ function accountSheet(a) {
 
 function stockSheet(a, mkt, idx) {
   const isIn = mkt === 'india', h = idx == null ? null : a[mkt][idx];
-  openSheet(`<h3>${h ? 'Edit' : 'Add'} ${isIn ? 'NSE' : 'US'} stock · ${esc(a.name)}</h3>
-    <label>${h ? 'Symbol' : isIn ? 'Search company name or NSE symbol (e.g. HDFC, Tata, INFY)' : 'Search company name or US ticker (e.g. Apple, NVDA)'}</label>
+  let exch = h ? (h.ex || 'NSE') : 'NSE';
+  openSheet(`<h3>${h ? 'Edit' : 'Add'} ${isIn ? 'Indian' : 'US'} stock · ${esc(a.name)}</h3>
+    ${isIn ? `<label>Exchange</label><div class="seg" id="sEx">
+      <button data-ex="NSE" ${h ? 'disabled' : ''}>NSE</button><button data-ex="BSE" ${h ? 'disabled' : ''}>BSE</button></div>` : ''}
+    <label>${h ? 'Symbol' : isIn ? 'Search company name or symbol (e.g. HDFC, Tata, INFY)' : 'Search company name or US ticker (e.g. Apple, NVDA)'}</label>
     <input id="sSym" value="${h ? esc(h.symbol) : ''}" autocomplete="off" ${h ? 'readonly' : ''} placeholder="${isIn ? 'e.g. reliance' : 'e.g. microsoft'}">
     <div id="sRes" class="results"></div>
     <label>Quantity</label><input id="sQty" type="number" inputmode="decimal" step="any" value="${h ? h.qty : ''}">
@@ -281,6 +295,8 @@ function stockSheet(a, mkt, idx) {
       <button id="sCancel">Cancel</button><button class="primary" id="sSave">Save</button></div>`);
   (h ? $('sQty') : $('sSym')).focus();
   $('sCancel').onclick = closeSheet;
+  const setEx = e => { exch = e; document.querySelectorAll('#sEx [data-ex]').forEach(b => b.classList.toggle('on', b.dataset.ex === e)); };
+  if (isIn) { setEx(exch); document.querySelectorAll('#sEx [data-ex]').forEach(b => b.onclick = () => setEx(b.dataset.ex)); }
   if (!h) {
     let timer, seq = 0;
     $('sSym').oninput = () => {
@@ -293,11 +309,12 @@ function stockSheet(a, mkt, idx) {
         const list = filterResults(await api.search(q), mkt);
         if (my !== seq) return; // a newer search is running
         $('sRes').innerHTML = list.length
-          ? list.map(x => `<div class="res" data-sym="${esc(x.symbol)}"><b>${esc(x.symbol)}</b>
+          ? list.map(x => `<div class="res" data-sym="${esc(x.symbol)}" data-ex="${x.ex}"><b>${esc(x.symbol)}</b>${x.ex ? `<span class="tag ${x.ex === 'BSE' ? 'bse' : ''}">${x.ex}</span>` : ''}
               <span class="muted">${esc(x.name)}${x.type === 'ETF' ? ' · ETF' : ''}</span></div>`).join('')
-          : `<div class="res muted">No ${isIn ? 'NSE' : 'US'} match. You can still type the exact symbol.</div>`;
+          : `<div class="res muted">No ${isIn ? 'NSE / BSE' : 'US'} match. You can still type the exact symbol.</div>`;
         $('sRes').querySelectorAll('[data-sym]').forEach(el => el.onclick = () => {
-          $('sSym').value = el.dataset.sym; $('sRes').innerHTML = ''; $('sQty').focus();
+          $('sSym').value = el.dataset.sym; if (isIn) setEx(el.dataset.ex);
+          $('sRes').innerHTML = ''; $('sQty').focus();
         });
       }, 350);
     };
@@ -307,17 +324,21 @@ function stockSheet(a, mkt, idx) {
     a[mkt].splice(idx, 1); api.save(); closeSheet(); render();
   };
   $('sSave').onclick = async () => {
-    const symbol = $('sSym').value.trim().toUpperCase().replace(/\.NS$/, '');
+    let symbol = $('sSym').value.trim().toUpperCase();
+    if (isIn && /\.BO$/.test(symbol)) setEx('BSE'); else if (isIn && /\.NS$/.test(symbol)) setEx('NSE');
+    symbol = symbol.replace(/\.(NS|BO)$/, '');
+    const ys = ySym(mkt, symbol, exch);
     const qty = parseFloat($('sQty').value), avg = parseFloat($('sAvg').value);
     if (!symbol || !(qty > 0) || isNaN(avg) || avg < 0) { $('sMsg').textContent = 'Enter symbol, quantity and average price.'; return; }
     if (!h) {
       $('sMsg').textContent = 'Checking symbol…';
-      const r = await api.quotes([ySym(mkt, symbol)]), q = r[ySym(mkt, symbol)];
-      if (!q || q.price == null) { $('sMsg').textContent = `"${symbol}" not found on ${isIn ? 'NSE' : 'US market'}.`; return; }
-      quotes[ySym(mkt, symbol)] = q;
+      const r = await api.quotes([ys]), q = r[ys];
+      if (!q || q.price == null) { $('sMsg').textContent = `"${symbol}" not found on ${isIn ? exch : 'US market'}.`; return; }
+      quotes[ys] = q;
     }
-    const ex = h || a[mkt].find(x => x.symbol === symbol);
-    if (ex) { ex.qty = qty; ex.avg = avg; } else a[mkt].push({ symbol, qty, avg });
+    const existing = h || a[mkt].find(x => hSym(mkt, x) === ys);
+    if (existing) { existing.qty = qty; existing.avg = avg; }
+    else a[mkt].push(isIn ? { symbol, ex: exch, qty, avg } : { symbol, qty, avg });
     api.save(); closeSheet(); render();
   };
 }
@@ -345,7 +366,7 @@ async function refresh() {
   countdown = REFRESH_SEC;
   if (refreshing) return; refreshing = true;
   const syms = new Set(['USDINR=X']);
-  data.accounts.forEach(a => { a.india.forEach(h => syms.add(h.symbol + '.NS')); a.us.forEach(h => syms.add(h.symbol)); });
+  data.accounts.forEach(a => { a.india.forEach(h => syms.add(hSym('india', h))); a.us.forEach(h => syms.add(h.symbol)); });
   try {
     const r = await api.quotes([...syms]);
     Object.assign(quotes, r);
