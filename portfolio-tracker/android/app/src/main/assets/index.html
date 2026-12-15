@@ -15,6 +15,10 @@
   .fx { font-size:13px; color:var(--muted); } .fx b { color:var(--text); font-size:16px; }
   .status { font-size:11px; color:var(--muted); margin-top:4px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   main { padding:12px 12px 40px; max-width:700px; margin:0 auto; }
+  .fxcard { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--card);
+            border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-bottom:10px; }
+  .fxcard .lbl { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .fxcard .fxval { font-size:28px; font-weight:700; margin-top:2px; }
   .hero { border-radius:14px; padding:16px; border:2px solid var(--line); background:var(--card); margin-bottom:10px; }
   .hero.pos { border-color:var(--pos); background:linear-gradient(135deg,#123222,#171e2e 60%); }
   .hero.neg { border-color:var(--neg); background:linear-gradient(135deg,#3a1518,#171e2e 60%); }
@@ -183,7 +187,16 @@ const p = (a, b) => b ? a / b * 100 : 0;
 // ---------- rendering ----------
 function renderOverall() {
   const t = totals(data.accounts), I = t.in, U = t.us;
+  const fd = fx && fxPrev ? fx - fxPrev : 0;
   $('overall').innerHTML = `
+    <div class="fxcard">
+      <div><div class="lbl">💵 USD → INR (live)</div>
+        <div class="fxval">${fx ? '₹' + fx.toFixed(2) : '--'}</div></div>
+      <div style="text-align:right">
+        <div class="${sign(fd)}" style="font-size:15px;font-weight:600">${fx && fxPrev ? `${fd > 0 ? '▲' : fd < 0 ? '▼' : ''} ${Math.abs(fd).toFixed(2)} (${pct((fx / fxPrev - 1) * 100)})` : ''}</div>
+        <div class="muted" style="font-size:12px">${fxPrev ? 'Prev close ₹' + fxPrev.toFixed(2) : ''}</div>
+        <div class="muted" style="font-size:11px">${fx ? '$1 = ₹' + fx.toFixed(4) + ' · ₹100 = $' + (100 / fx).toFixed(3) : ''}</div></div>
+    </div>
     <div class="hero ${sign(t.totDay)}">
       <div class="lbl">Today's Change · India + US</div>
       <div class="big ${sign(t.totDay)}">${signed(inr, t.totDay)}</div>
