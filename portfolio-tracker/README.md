@@ -1,12 +1,12 @@
 # Portfolio Tracker (Android)
 
-Android app to track NSE and US stock holdings across several accounts (for example, one per family member).
+Android app to track NSE, BSE and US stock holdings across several accounts (for example, one per family member).
 
-- Any number of accounts, each with its own **NSE** and **US** stock lists (quantity and average price)
+- Any number of accounts, each with its own **Indian (NSE + BSE)** and **US** stock lists (quantity and average price)
 - **Overall total** for India + US in ₹: current value, amount invested, total P&L, plus separate India and US figures
 - Live **USD → INR** rate at the top; US holdings are converted at this rate
 - Refreshes prices **every minute** while the app is open; the **Today's Change** card turns green or red
-- Search tickers by company name when adding a stock (e.g. "hdfc" → HDFCBANK, HDFCLIFE)
+- Search tickers by company name when adding a stock (e.g. "hdfc" → HDFCBANK on NSE or BSE)
 - Backup / restore of your data as text
 
 Prices come from Yahoo Finance; no login or API key is needed. Your holdings are stored only on the phone.
