@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Portfolio Tracker</title>
+<style>
+  :root { --bg:#0f1420; --card:#171e2e; --card2:#1d2638; --line:#2a3550; --text:#e6ebf5; --muted:#8c98b3;
+          --pos:#22c55e; --neg:#ef4444; --accent:#3b82f6; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:Roboto, system-ui, sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { position:sticky; top:0; z-index:5; background:#0b0f19; border-bottom:1px solid var(--line); padding:10px 14px; }
+  .hrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .title { font-size:17px; font-weight:600; }
+  .fx { font-size:13px; color:var(--muted); } .fx b { color:var(--text); font-size:16px; }
+  .status { font-size:11px; color:var(--muted); margin-top:4px; display:flex; justify-content:space-between; }
+  main { padding:12px 12px 40px; max-width:700px; margin:0 auto; }
+  .hero { border-radius:14px; padding:16px; border:2px solid var(--line); background:var(--card); margin-bottom:10px; }
+  .hero.pos { border-color:var(--pos); background:linear-gradient(135deg,#123222,#171e2e 60%); }
+  .hero.neg { border-color:var(--neg); background:linear-gradient(135deg,#3a1518,#171e2e 60%); }
+  .hero .lbl { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .hero .big { font-size:30px; font-weight:700; margin:4px 0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .card .lbl { color:var(--muted); font-size:11px; text-transform:uppercase; }
+  .card .val { font-size:17px; font-weight:600; margin-top:3px; }
+  .card .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  .pos { color:var(--pos) !important; } .neg { color:var(--neg) !important; } .muted { color:var(--muted); }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; }
+  .chip { flex:none; padding:8px 12px; border-radius:20px; background:var(--card); border:1px solid var(--line); font-size:13px; }
+  .chip.active { background:var(--accent); border-color:var(--accent); }
+  .chip small { margin-left:4px; font-size:11px; }
+  .chip.active small { color:#fff !important; opacity:.9; }
+  .acct { display:flex; align-items:center; gap:6px; margin:4px 0 10px; }
+  .acct .name { font-size:18px; font-weight:600; margin-right:auto; }
+  button { background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13px; }
+  button.primary { background:var(--accent); border-color:var(--accent); }
+  button.danger { color:var(--neg); }
+  .section { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:12px; overflow:hidden; }
+  .shead { padding:10px 12px; background:var(--card2); }
+  .shead .t { display:flex; justify-content:space-between; align-items:center; font-weight:600; }
+  .shead .s { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5; }
+  .stock { display:flex; justify-content:space-between; padding:10px 12px; border-top:1px solid var(--line); gap:10px; }
+  .stock:active { background:var(--card2); }
+  .stock .l, .stock .r { min-width:0; } .stock .r { text-align:right; flex:none; }
+  .stock .sym { font-weight:600; font-size:15px; }
+  .stock .nm { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+  .stock .ln { font-size:12px; color:var(--muted); margin-top:2px; }
+  .stock .ltp { font-weight:600; font-size:15px; }
+  .empty { padding:14px; color:var(--muted); text-align:center; font-size:13px; border-top:1px solid var(--line); }
+  .addbtn { width:100%; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; color:var(--accent); padding:11px; font-weight:600; }
+  /* bottom sheet */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:10; display:none; align-items:flex-end; justify-content:center; }
+  .overlay.show { display:flex; }
+  .sheet { background:var(--card); width:100%; max-width:700px; border-radius:16px 16px 0 0; padding:18px 16px 24px; border-top:1px solid var(--line); }
+  .sheet h3 { margin:0 0 14px; font-size:17px; }
+  .sheet label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  .sheet input, .sheet textarea { width:100%; background:#0b0f19; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:11px; font-size:16px; }
+  .sheet textarea { height:140px; font-size:12px; font-family:monospace; }
+  .sheet input:focus, .sheet textarea:focus { outline:none; border-color:var(--accent); }
+  .sheet .btns { display:flex; gap:8px; margin-top:16px; } .sheet .btns button { flex:1; padding:12px; font-size:15px; }
+  .results { max-height:200px; overflow-y:auto; margin-top:4px; border-radius:8px; }
+  .res { padding:10px; border-bottom:1px solid var(--line); background:#0b0f19; font-size:14px; }
+  .res:active { background:var(--card2); }
+  .res .muted { display:block; font-size:12px; margin-top:2px; }
+  .msg { color:#f59e0b; font-size:13px; margin-top:8px; min-height:16px; }
+  .link { color:var(--accent); text-decoration:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <span class="title">📈 Portfolio</span>
+    <span class="fx">USD/INR <b id="fx">--</b> <span id="fxchg"></span></span>
+  </div>
+  <div class="status"><span id="updated">Loading…</span>
+    <span>Refresh in <span id="countdown">60</span>s · <a href="#" class="link" id="refreshNow">⟳ Now</a></span></div>
+</header>
+
+<main>
+  <div id="overall"></div>
+  <div class="chips" id="chips"></div>
+  <div id="account"></div>
+  <div style="text-align:center;margin-top:20px"><a href="#" class="link" id="backupLink">Backup / Restore data</a></div>
+</main>
+
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const REFRESH_SEC = 60;
+const DEFAULT_DATA = { accounts: [
+  { id: 'acc1', name: 'Account 1', india: [], us: [] },
+  { id: 'acc2', name: 'Account 2', india: [], us: [] } ] };
+let data, quotes = {}, fx = null, fxPrev = null, activeId = null, countdown = REFRESH_SEC;
+
+// ---------- storage + quotes: Android bridge, or local server when opened in a PC browser ----------
+const isApp = !!window.Native;
+const cbs = {}; let cbN = 0;
+window.__nativeCb = (id, json) => { const f = cbs[id]; delete cbs[id]; f && f(JSON.parse(json)); };
+const api = {
+  async load() {
+    if (isApp) { const s = Native.load(); return s ? JSON.parse(s) : JSON.parse(JSON.stringify(DEFAULT_DATA)); }
+    return (await fetch('/api/portfolio')).json();
+  },
+  save() {
+    const s = JSON.stringify(data);
+    if (isApp) Native.save(s);
+    else fetch('/api/portfolio', { method:'POST', headers:{'Content-Type':'application/json'}, body:s });
+  },
+  quotes(syms) {
+    if (isApp) return new Promise(res => { const id = String(++cbN); cbs[id] = res; Native.fetchQuotes(id, syms.join(',')); });
+    return fetch('/api/quotes?symbols=' + encodeURIComponent(syms.join(','))).then(r => r.json());
+  },
+  search(q) {
+    if (isApp) return new Promise(res => { const id = String(++cbN); cbs[id] = res; Native.searchSymbols(id, q); });
+    return fetch('/api/search?q=' + encodeURIComponent(q)).then(r => r.json());
+  }
+};
+
+// Keep only tickers of the chosen market: NSE for India, main US exchanges for US.
+const US_EXCH = ['NMS', 'NYQ', 'NGM', 'NCM', 'ASE', 'PCX', 'BTS', 'NAS', 'NYS'];
+function filterResults(list, mkt) {
+  return (list || []).filter(x => ['EQUITY', 'ETF'].includes(x.quoteType) && (mkt === 'india'
+      ? x.exchange === 'NSI' && /\.NS$/.test(x.symbol)
+      : US_EXCH.includes(x.exchange) && !/[.=^]/.test(x.symbol)))
+    .map(x => ({ symbol: mkt === 'india' ? x.symbol.replace(/\.NS$/, '') : x.symbol,
+                 name: x.shortname || x.longname || '', type: x.quoteType }));
+}
+
+// ---------- formatting ----------
+const fmt = (cur, v, d) => v == null || isNaN(v) ? '--' : (cur === 'INR'
+  ? '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits:d, maximumFractionDigits:d })
+  : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits:d, maximumFractionDigits:d }));
+const inr = (v, d=0) => fmt('INR', v, d), usd = (v, d=2) => fmt('USD', v, d);
+const pct = v => v == null || !isFinite(v) ? '' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+const sign = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+const signed = (f, v) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ySym = (mkt, s) => mkt === 'india' ? s + '.NS' : s;
+const $ = id => document.getElementById(id);
+
+// ---------- calculations ----------
+function calc(list, mkt) {
+  let invested = 0, value = 0, day = 0, prev = 0;
+  const rows = list.map(h => {
+    const q = quotes[ySym(mkt, h.symbol)] || {}, inv = h.qty * h.avg;
+    invested += inv;
+    if (q.price == null) return { h, q, inv };
+    const val = h.qty * q.price, dchg = h.qty * (q.price - q.prevClose);
+    value += val; day += dchg; prev += h.qty * q.prevClose;
+    return { h, q, inv, val, dchg, dpct: (q.price / q.prevClose - 1) * 100, pl: val - inv, plpct: inv ? (val / inv - 1) * 100 : 0 };
+  });
+  return { rows, invested, value, day, prev, pl: value - invested };
+}
+function totals(accounts) {
+  const t = { inInv:0, inVal:0, inDay:0, inPrev:0, usInv:0, usVal:0, usDay:0, usPrev:0 };
+  accounts.forEach(a => {
+    const i = calc(a.india, 'india'), u = calc(a.us, 'us');
+    t.inInv += i.invested; t.inVal += i.value; t.inDay += i.day; t.inPrev += i.prev;
+    t.usInv += u.invested; t.usVal += u.value; t.usDay += u.day; t.usPrev += u.prev;
+  });
+  const r = fx || 0;
+  Object.assign(t, { totInv: t.inInv + t.usInv * r, totVal: t.inVal + t.usVal * r,
+                     totDay: t.inDay + t.usDay * r, totPrev: t.inPrev + t.usPrev * r });
+  t.totPL = t.totVal - t.totInv;
+  return t;
+}
+const p = (a, b) => b ? a / b * 100 : 0;
+
+// ---------- rendering ----------
+function renderOverall() {
+  const t = totals(data.accounts), inPL = t.inVal - t.inInv, usPL = t.usVal - t.usInv;
+  $('overall').innerHTML = `
+    <div class="hero ${sign(t.totDay)}">
+      <div class="lbl">Today's Change · India + US</div>
+      <div class="big ${sign(t.totDay)}">${signed(inr, t.totDay)}</div>
+      <div class="${sign(t.totDay)}">${pct(p(t.totDay, t.totPrev))}</div>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="lbl">Current Value</div><div class="val">${inr(t.totVal)}</div>
+        <div class="sub">Invested ${inr(t.totInv)}</div></div>
+      <div class="card"><div class="lbl">Total P&L</div><div class="val ${sign(t.totPL)}">${signed(inr, t.totPL)}</div>
+        <div class="sub ${sign(t.totPL)}">${pct(p(t.totPL, t.totInv))}</div></div>
+      <div class="card"><div class="lbl">🇮🇳 India</div><div class="val">${inr(t.inVal)}</div>
+        <div class="sub">Today <span class="${sign(t.inDay)}">${signed(inr, t.inDay)} ${pct(p(t.inDay, t.inPrev))}</span></div>
+        <div class="sub">P&L <span class="${sign(inPL)}">${signed(inr, inPL)}</span></div></div>
+      <div class="card"><div class="lbl">🇺🇸 US</div><div class="val">${usd(t.usVal, 0)} <span class="muted" style="font-size:12px">≈${inr(t.usVal * (fx || 0))}</span></div>
+        <div class="sub">Today <span class="${sign(t.usDay)}">${signed(usd, t.usDay)} ${pct(p(t.usDay, t.usPrev))}</span></div>
+        <div class="sub">P&L <span class="${sign(usPL)}">${signed(usd, usPL)}</span></div></div>
+    </div>`;
+}
+
+function renderChips() {
+  $('chips').innerHTML = data.accounts.map(a => {
+    const t = totals([a]);
+    return `<div class="chip ${a.id === activeId ? 'active' : ''}" data-id="${a.id}">${esc(a.name)}<small class="${sign(t.totDay)}">${signed(inr, t.totDay)}</small></div>`;
+  }).join('') + `<div class="chip" id="addAcct">＋ Account</div>`;
+  document.querySelectorAll('.chip[data-id]').forEach(el => el.onclick = () => { activeId = el.dataset.id; render(); });
+  $('addAcct').onclick = () => accountSheet(null);
+}
+
+function section(a, mkt) {
+  const isIn = mkt === 'india', m = isIn ? inr : usd, c = calc(a[mkt], mkt);
+  const rows = c.rows.map((r, i) => r.q.price == null
+    ? `<div class="stock" data-mkt="${mkt}" data-i="${i}"><div class="l"><div class="sym">${esc(r.h.symbol)}</div>
+         <div class="ln">${r.h.qty} @ ${m(r.h.avg, 2)}</div></div>
+         <div class="r"><div class="ln" style="color:#f59e0b">${r.q.error ? 'Quote unavailable' : 'Loading…'}</div></div></div>`
+    : `<div class="stock" data-mkt="${mkt}" data-i="${i}">
+        <div class="l"><div class="sym">${esc(r.h.symbol)}</div><div class="nm">${esc(r.q.name || '')}</div>
+          <div class="ln">${r.h.qty} @ ${m(r.h.avg, 2)} · Inv ${m(r.inv)}</div></div>
+        <div class="r"><div class="ltp">${m(r.q.price, 2)} <span class="${sign(r.dpct)}" style="font-size:12px">${pct(r.dpct)}</span></div>
+          <div class="ln">Today <span class="${sign(r.dchg)}">${signed(x => m(x, isIn ? 0 : 2), r.dchg)}</span></div>
+          <div class="ln">${m(r.val)} · <span class="${sign(r.pl)}">${signed(m, r.pl)} (${pct(r.plpct)})</span></div></div>
+      </div>`).join('');
+  return `<div class="section">
+    <div class="shead"><div class="t"><span>${isIn ? '🇮🇳 NSE Stocks' : '🇺🇸 US Stocks'}</span><span>${m(c.value)}</span></div>
+      <div class="s">Today <span class="${sign(c.day)}">${signed(m, c.day)} ${pct(p(c.day, c.prev))}</span>
+        · P&L <span class="${sign(c.pl)}">${signed(m, c.pl)} ${pct(p(c.pl, c.invested))}</span>
+        · Inv ${m(c.invested)}${!isIn && fx ? ` · ≈${inr(c.value * fx)}` : ''}</div></div>
+    ${rows || `<div class="empty">No ${isIn ? 'NSE' : 'US'} stocks yet</div>`}
+    <button class="addbtn" data-add="${mkt}">＋ Add ${isIn ? 'NSE' : 'US'} stock</button></div>`;
+}
+
+function renderAccount() {
+  const a = data.accounts.find(x => x.id === activeId), el = $('account');
+  if (!a) { el.innerHTML = '<div class="empty">No accounts. Tap “＋ Account”.</div>'; return; }
+  const t = totals([a]);
+  el.innerHTML = `<div class="acct"><span class="name">${esc(a.name)}</span><button id="editAcct">✎ Edit</button></div>
+    <div class="grid">
+      <div class="card"><div class="lbl">Today</div><div class="val ${sign(t.totDay)}">${signed(inr, t.totDay)}</div>
+        <div class="sub ${sign(t.totDay)}">${pct(p(t.totDay, t.totPrev))}</div></div>
+      <div class="card"><div class="lbl">Value · P&L</div><div class="val">${inr(t.totVal)}</div>
+        <div class="sub ${sign(t.totPL)}">${signed(inr, t.totPL)} ${pct(p(t.totPL, t.totInv))}</div></div>
+    </div>
+    ${section(a, 'india')}${section(a, 'us')}`;
+  $('editAcct').onclick = () => accountSheet(a);
+  el.querySelectorAll('[data-add]').forEach(b => b.onclick = () => stockSheet(a, b.dataset.add, null));
+  el.querySelectorAll('.stock').forEach(s => s.onclick = () => stockSheet(a, s.dataset.mkt, +s.dataset.i));
+}
+
+function render() {
+  if (!data.accounts.find(a => a.id === activeId)) activeId = data.accounts[0]?.id || null;
+  renderOverall(); renderChips(); renderAccount();
+}
+
+// ---------- bottom sheets ----------
+function openSheet(html) { $('sheet').innerHTML = html; $('overlay').classList.add('show'); }
+function closeSheet() { $('overlay').classList.remove('show'); }
+$('overlay').onclick = e => { if (e.target.id === 'overlay') closeSheet(); };
+window.onBack = () => { if ($('overlay').classList.contains('show')) { closeSheet(); return true; } return false; };
+
+function accountSheet(a) {
+  openSheet(`<h3>${a ? 'Edit account' : 'New account'}</h3>
+    <label>Account / person name</label><input id="accName" value="${a ? esc(a.name) : ''}" placeholder="e.g. person name">
+    <div class="btns">${a ? '<button class="danger" id="accDel">Delete</button>' : ''}
+      <button id="accCancel">Cancel</button><button class="primary" id="accSave">Save</button></div>`);
+  $('accName').focus();
+  $('accCancel').onclick = closeSheet;
+  $('accSave').onclick = () => {
+    const n = $('accName').value.trim(); if (!n) return;
+    if (a) a.name = n;
+    else { const acc = { id: 'acc' + Date.now(), name: n, india: [], us: [] }; data.accounts.push(acc); activeId = acc.id; }
+    api.save(); closeSheet(); render();
+  };
+  if (a) $('accDel').onclick = () => {
+    if (!confirm(`Delete "${a.name}" and all its stocks?`)) return;
+    data.accounts = data.accounts.filter(x => x !== a); api.save(); closeSheet(); render();
+  };
+}
+
+function stockSheet(a, mkt, idx) {
+  const isIn = mkt === 'india', h = idx == null ? null : a[mkt][idx];
+  openSheet(`<h3>${h ? 'Edit' : 'Add'} ${isIn ? 'NSE' : 'US'} stock · ${esc(a.name)}</h3>
+    <label>${h ? 'Symbol' : isIn ? 'Search company name or NSE symbol (e.g. HDFC, Tata, INFY)' : 'Search company name or US ticker (e.g. Apple, NVDA)'}</label>
+    <input id="sSym" value="${h ? esc(h.symbol) : ''}" autocomplete="off" ${h ? 'readonly' : ''} placeholder="${isIn ? 'e.g. reliance' : 'e.g. microsoft'}">
+    <div id="sRes" class="results"></div>
+    <label>Quantity</label><input id="sQty" type="number" inputmode="decimal" step="any" value="${h ? h.qty : ''}">
+    <label>Average price (${isIn ? '₹' : '$'})</label><input id="sAvg" type="number" inputmode="decimal" step="any" value="${h ? h.avg : ''}">
+    <div class="msg" id="sMsg"></div>
+    <div class="btns">${h ? '<button class="danger" id="sDel">Delete</button>' : ''}
+      <button id="sCancel">Cancel</button><button class="primary" id="sSave">Save</button></div>`);
+  (h ? $('sQty') : $('sSym')).focus();
+  $('sCancel').onclick = closeSheet;
+  if (!h) {
+    let timer, seq = 0;
+    $('sSym').oninput = () => {
+      clearTimeout(timer);
+      const q = $('sSym').value.trim();
+      if (q.length < 2) { $('sRes').innerHTML = ''; return; }
+      timer = setTimeout(async () => {
+        const my = ++seq;
+        $('sRes').innerHTML = '<div class="res muted">Searching…</div>';
+        const list = filterResults(await api.search(q), mkt);
+        if (my !== seq) return; // a newer search is running
+        $('sRes').innerHTML = list.length
+          ? list.map(x => `<div class="res" data-sym="${esc(x.symbol)}"><b>${esc(x.symbol)}</b>
+              <span class="muted">${esc(x.name)}${x.type === 'ETF' ? ' · ETF' : ''}</span></div>`).join('')
+          : `<div class="res muted">No ${isIn ? 'NSE' : 'US'} match. You can still type the exact symbol.</div>`;
+        $('sRes').querySelectorAll('[data-sym]').forEach(el => el.onclick = () => {
+          $('sSym').value = el.dataset.sym; $('sRes').innerHTML = ''; $('sQty').focus();
+        });
+      }, 350);
+    };
+  }
+  if (h) $('sDel').onclick = () => {
+    if (!confirm(`Remove ${h.symbol}?`)) return;
+    a[mkt].splice(idx, 1); api.save(); closeSheet(); render();
+  };
+  $('sSave').onclick = async () => {
+    const symbol = $('sSym').value.trim().toUpperCase().replace(/\.NS$/, '');
+    const qty = parseFloat($('sQty').value), avg = parseFloat($('sAvg').value);
+    if (!symbol || !(qty > 0) || isNaN(avg) || avg < 0) { $('sMsg').textContent = 'Enter symbol, quantity and average price.'; return; }
+    if (!h) {
+      $('sMsg').textContent = 'Checking symbol…';
+      const r = await api.quotes([ySym(mkt, symbol)]), q = r[ySym(mkt, symbol)];
+      if (!q || q.price == null) { $('sMsg').textContent = `"${symbol}" not found on ${isIn ? 'NSE' : 'US market'}.`; return; }
+      quotes[ySym(mkt, symbol)] = q;
+    }
+    const ex = h || a[mkt].find(x => x.symbol === symbol);
+    if (ex) { ex.qty = qty; ex.avg = avg; } else a[mkt].push({ symbol, qty, avg });
+    api.save(); closeSheet(); render();
+  };
+}
+
+$('backupLink').onclick = e => {
+  e.preventDefault();
+  openSheet(`<h3>Backup / Restore</h3>
+    <label>Copy this text and keep it safe. To restore, paste a backup here and tap Restore.</label>
+    <textarea id="bk">${esc(JSON.stringify(data))}</textarea><div class="msg" id="bkMsg"></div>
+    <div class="btns"><button id="bkClose">Close</button><button class="primary" id="bkRestore">Restore</button></div>`);
+  $('bkClose').onclick = closeSheet;
+  $('bkRestore').onclick = () => {
+    try {
+      const d = JSON.parse($('bk').value);
+      if (!Array.isArray(d.accounts)) throw 0;
+      if (!confirm('Replace all current data with this backup?')) return;
+      data = d; api.save(); closeSheet(); refresh();
+    } catch { $('bkMsg').textContent = 'Invalid backup text.'; }
+  };
+};
+
+// ---------- refresh every minute ----------
+let refreshing = false;
+async function refresh() {
+  countdown = REFRESH_SEC;
+  if (refreshing) return; refreshing = true;
+  const syms = new Set(['USDINR=X']);
+  data.accounts.forEach(a => { a.india.forEach(h => syms.add(h.symbol + '.NS')); a.us.forEach(h => syms.add(h.symbol)); });
+  try {
+    const r = await api.quotes([...syms]);
+    Object.assign(quotes, r);
+    const f = r['USDINR=X'];
+    if (f && f.price) { fx = f.price; fxPrev = f.prevClose; }
+    $('fx').textContent = fx ? '₹' + fx.toFixed(2) : '--';
+    const fc = fx && fxPrev ? (fx / fxPrev - 1) * 100 : 0;
+    $('fxchg').innerHTML = fx ? `<span class="${sign(fc)}" style="font-size:11px">${pct(fc)}</span>` : '';
+    const anyOk = Object.values(r).some(q => q.price != null);
+    $('updated').textContent = (anyOk ? 'Updated ' : 'No connection · ') + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('updated').textContent = 'Refresh failed · ' + new Date().toLocaleTimeString();
+  }
+  refreshing = false;
+  render();
+}
+window.onAppResume = () => { if (data) refresh(); };
+$('refreshNow').onclick = e => { e.preventDefault(); refresh(); };
+setInterval(() => {
+  countdown--;
+  $('countdown').textContent = Math.max(countdown, 0);
+  if (countdown <= 0) refresh();
+}, 1000);
+
+(async () => {
+  data = await api.load();
+  activeId = data.accounts[0]?.id;
+  render();
+  refresh();
+})();
+</script>
+</body>
+</html>
