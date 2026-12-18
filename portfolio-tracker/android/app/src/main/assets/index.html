@@ -154,6 +154,18 @@ const exTag = (mkt, h) => mkt === 'india' ? `<span class="tag ${h.ex === 'BSE' ?
 const $ = id => document.getElementById(id);
 
 // ---------- calculations ----------
+// The "day" runs 8:30 AM → 8:30 AM IST. A quote whose last trade was before the latest 8:30 AM
+// belongs to an earlier day, so its today's change is 0 until its market trades again
+// (India from 9:15 AM, US from the evening open, which ends after midnight but before 8:30 AM).
+const NIFTY = '^NSEI';
+function dayStart() {
+  const IST = 5.5 * 3600e3, now = Date.now();
+  const d = new Date(now + IST); d.setUTCHours(8, 30, 0, 0);  // 8:30 on today's IST date
+  let t = d.getTime() - IST; if (t > now) t -= 864e5;
+  return t;
+}
+const stale = q => q.time > 0 && q.time * 1000 < dayStart();
+const base = q => stale(q) ? q.price : q.prevClose;            // price today's change is measured from
 // Each row has native-currency figures (₹ for India, $ for US) and ₹ figures (r*).
 // US ₹ invested = qty × avg × buyFx (USD/INR on the day the user bought); if not given, today's USD/INR.
 function calc(list, mkt) {
@@ -164,10 +176,10 @@ function calc(list, mkt) {
     const rInv = isUS ? inv * (h.buyFx || fxNow) : inv;
     c.invested += inv; c.rInv += rInv;
     if (q.price == null) return { h, q, inv, rInv };
-    const val = h.qty * q.price, dchg = h.qty * (q.price - q.prevClose), rVal = val * fxNow;
-    c.pinv += inv; c.value += val; c.day += dchg; c.prev += h.qty * q.prevClose;
-    c.rPInv += rInv; c.rVal += rVal; c.rDay += dchg * fxNow; c.rPrev += h.qty * q.prevClose * fxNow;
-    return { h, q, inv, rInv, val, rVal, dchg, rDchg: dchg * fxNow, dpct: (q.price / q.prevClose - 1) * 100,
+    const b = base(q), val = h.qty * q.price, dchg = h.qty * (q.price - b), rVal = val * fxNow;
+    c.pinv += inv; c.value += val; c.day += dchg; c.prev += h.qty * b;
+    c.rPInv += rInv; c.rVal += rVal; c.rDay += dchg * fxNow; c.rPrev += h.qty * b * fxNow;
+    return { h, q, inv, rInv, val, rVal, dchg, rDchg: dchg * fxNow, dpct: (q.price / b - 1) * 100,
              pl: val - inv, plpct: inv ? (val / inv - 1) * 100 : 0,
              rPl: rVal - rInv, rPlpct: rInv ? (rVal / rInv - 1) * 100 : 0 };
   });
@@ -197,10 +209,12 @@ function renderOverall() {
         <div class="muted" style="font-size:12px">${fxPrev ? 'Prev close ₹' + fxPrev.toFixed(2) : ''}</div>
         <div class="muted" style="font-size:11px">${fx ? '$1 = ₹' + fx.toFixed(4) + ' · ₹100 = $' + (100 / fx).toFixed(3) : ''}</div></div>
     </div>
+    ${niftyCard()}
     <div class="hero ${sign(t.totDay)}">
       <div class="lbl">Today's Change · India + US</div>
       <div class="big ${sign(t.totDay)}">${signed(inr, t.totDay)}</div>
       <div class="${sign(t.totDay)}">${pct(p(t.totDay, t.totPrev))}</div>
+      <div class="muted" style="font-size:11px;margin-top:4px">Resets daily at 8:30 AM IST</div>
     </div>
     <div class="grid">
       <div class="card"><div class="lbl">Current Value</div><div class="val">${inr(t.totVal)}</div>
@@ -214,6 +228,22 @@ function renderOverall() {
         <div class="sub">Today <span class="${sign(U.rDay)}">${signed(inr, U.rDay)} ${pct(p(U.day, U.prev))}</span></div>
         <div class="sub">P&L <span class="${sign(U.rPl)}">${signed(inr, U.rPl)} ${pct(p(U.rPl, U.rPInv))}</span></div>
         <div class="sub">in $ <span class="${sign(U.pl)}">${signed(usd, U.pl)} ${pct(p(U.pl, U.pinv))}</span></div></div>
+    </div>`;
+}
+
+// NIFTY 50 shows its last session's move (like any market app), marked "closed" outside market hours.
+function niftyCard() {
+  const q = quotes[NIFTY] || {}, v = q.price, pc = q.prevClose, d = v != null && pc ? v - pc : 0;
+  const n = x => x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const when = q.time ? new Date(q.time * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  const closed = q.time && Date.now() - q.time * 1000 > 10 * 60e3;
+  return `<div class="fxcard">
+      <div><div class="lbl">📊 NIFTY 50</div>
+        <div class="fxval">${v != null ? n(v) : '--'}</div></div>
+      <div style="text-align:right">
+        <div class="${sign(d)}" style="font-size:15px;font-weight:600">${v != null && pc ? `${d > 0 ? '▲' : d < 0 ? '▼' : ''} ${n(Math.abs(d))} (${pct((v / pc - 1) * 100)})` : ''}</div>
+        <div class="muted" style="font-size:12px">${pc ? 'Prev close ' + n(pc) : ''}</div>
+        <div class="muted" style="font-size:11px">${when ? (closed ? 'Closed · ' : 'Live · ') + when : ''}</div></div>
     </div>`;
 }
 
@@ -420,7 +450,7 @@ let refreshing = false;
 async function refresh() {
   countdown = REFRESH_SEC;
   if (refreshing) return; refreshing = true;
-  const syms = new Set(['USDINR=X']);
+  const syms = new Set(['USDINR=X', NIFTY]);
   data.accounts.forEach(a => { a.india.forEach(h => syms.add(hSym('india', h))); a.us.forEach(h => syms.add(h.symbol)); });
   try {
     const r = await api.quotes([...syms]);

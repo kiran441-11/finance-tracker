@@ -42,7 +42,7 @@ def save_data(data):
 
 
 def fetch_quote(symbol):
-    """Return {price, prevClose, currency, name} from Yahoo Finance, or {error}."""
+    """Return {price, prevClose, time, currency, name} from Yahoo Finance, or {error}."""
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
            + urllib.parse.quote(symbol) + "?range=1d&interval=1d")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -59,6 +59,7 @@ def fetch_quote(symbol):
         return {
             "price": price,
             "prevClose": prev if prev is not None else price,
+            "time": m.get("regularMarketTime"),
             "currency": m.get("currency"),
             "name": m.get("shortName") or m.get("longName") or symbol,
         }
