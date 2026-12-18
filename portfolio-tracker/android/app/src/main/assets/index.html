@@ -15,6 +15,10 @@
   .fx { font-size:13px; color:var(--muted); } .fx b { color:var(--text); font-size:16px; }
   .status { font-size:11px; color:var(--muted); margin-top:4px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   main { padding:12px 12px 40px; max-width:700px; margin:0 auto; }
+  .fxcard { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--card);
+            border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-bottom:10px; }
+  .fxcard .lbl { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .fxcard .fxval { font-size:28px; font-weight:700; margin-top:2px; }
   .hero { border-radius:14px; padding:16px; border:2px solid var(--line); background:var(--card); margin-bottom:10px; }
   .hero.pos { border-color:var(--pos); background:linear-gradient(135deg,#123222,#171e2e 60%); }
   .hero.neg { border-color:var(--neg); background:linear-gradient(135deg,#3a1518,#171e2e 60%); }
@@ -69,6 +73,7 @@
   .seg { display:flex; gap:0; } .seg button { flex:1; border-radius:0; padding:10px; font-size:15px; }
   .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
   .seg button.on { background:var(--accent); border-color:var(--accent); }
+  .hint { font-size:12px; color:var(--muted); margin-top:4px; min-height:14px; }
   .msg { color:#f59e0b; font-size:13px; margin-top:8px; min-height:16px; }
   .link { color:var(--accent); text-decoration:none; }
 </style>
@@ -149,55 +154,96 @@ const exTag = (mkt, h) => mkt === 'india' ? `<span class="tag ${h.ex === 'BSE' ?
 const $ = id => document.getElementById(id);
 
 // ---------- calculations ----------
+// The "day" runs 8:30 AM → 8:30 AM IST. A quote whose last trade was before the latest 8:30 AM
+// belongs to an earlier day, so its today's change is 0 until its market trades again
+// (India from 9:15 AM, US from the evening open, which ends after midnight but before 8:30 AM).
+const NIFTY = '^NSEI';
+function dayStart() {
+  const IST = 5.5 * 3600e3, now = Date.now();
+  const d = new Date(now + IST); d.setUTCHours(8, 30, 0, 0);  // 8:30 on today's IST date
+  let t = d.getTime() - IST; if (t > now) t -= 864e5;
+  return t;
+}
+const stale = q => q.time > 0 && q.time * 1000 < dayStart();
+const base = q => stale(q) ? q.price : q.prevClose;            // price today's change is measured from
+// Each row has native-currency figures (₹ for India, $ for US) and ₹ figures (r*).
+// US ₹ invested = qty × avg × buyFx (USD/INR on the day the user bought); if not given, today's USD/INR.
 function calc(list, mkt) {
-  let invested = 0, pinv = 0, value = 0, day = 0, prev = 0; // pinv = invested in stocks that have a price
-  const rows = list.map(h => {
+  const isUS = mkt === 'us', fxNow = isUS ? (fx || 0) : 1;
+  const c = { invested:0, pinv:0, value:0, day:0, prev:0, rInv:0, rPInv:0, rVal:0, rDay:0, rPrev:0 };
+  c.rows = list.map(h => {
     const q = quotes[hSym(mkt, h)] || {}, inv = h.qty * h.avg;
-    invested += inv;
-    if (q.price == null) return { h, q, inv };
-    const val = h.qty * q.price, dchg = h.qty * (q.price - q.prevClose);
-    pinv += inv; value += val; day += dchg; prev += h.qty * q.prevClose;
-    return { h, q, inv, val, dchg, dpct: (q.price / q.prevClose - 1) * 100, pl: val - inv, plpct: inv ? (val / inv - 1) * 100 : 0 };
+    const rInv = isUS ? inv * (h.buyFx || fxNow) : inv;
+    c.invested += inv; c.rInv += rInv;
+    if (q.price == null) return { h, q, inv, rInv };
+    const b = base(q), val = h.qty * q.price, dchg = h.qty * (q.price - b), rVal = val * fxNow;
+    c.pinv += inv; c.value += val; c.day += dchg; c.prev += h.qty * b;
+    c.rPInv += rInv; c.rVal += rVal; c.rDay += dchg * fxNow; c.rPrev += h.qty * b * fxNow;
+    return { h, q, inv, rInv, val, rVal, dchg, rDchg: dchg * fxNow, dpct: (q.price / b - 1) * 100,
+             pl: val - inv, plpct: inv ? (val / inv - 1) * 100 : 0,
+             rPl: rVal - rInv, rPlpct: rInv ? (rVal / rInv - 1) * 100 : 0 };
   });
-  return { rows, invested, pinv, value, day, prev, pl: value - pinv };
+  c.pl = c.value - c.pinv; c.rPl = c.rVal - c.rPInv;
+  return c;
 }
 function totals(accounts) {
-  const t = { inPInv:0, usPInv:0, inInv:0, inVal:0, inDay:0, inPrev:0, usInv:0, usVal:0, usDay:0, usPrev:0 };
-  accounts.forEach(a => {
-    const i = calc(a.india, 'india'), u = calc(a.us, 'us');
-    t.inPInv += i.pinv; t.usPInv += u.pinv;
-    t.inInv += i.invested; t.inVal += i.value; t.inDay += i.day; t.inPrev += i.prev;
-    t.usInv += u.invested; t.usVal += u.value; t.usDay += u.day; t.usPrev += u.prev;
-  });
-  const r = fx || 0;
-  Object.assign(t, { totInv: t.inInv + t.usInv * r, totVal: t.inVal + t.usVal * r,
-                     totDay: t.inDay + t.usDay * r, totPrev: t.inPrev + t.usPrev * r });
-  t.totPInv = t.inPInv + t.usPInv * r;
-  t.totPL = t.totVal - t.totPInv;
+  const t = { in: null, us: null }, add = (x, y) => { for (const k in y) if (typeof y[k] === 'number') x[k] = (x[k] || 0) + y[k]; return x; };
+  accounts.forEach(a => { t.in = add(t.in || {}, calc(a.india, 'india')); t.us = add(t.us || {}, calc(a.us, 'us')); });
+  t.in = t.in || calc([], 'india'); t.us = t.us || calc([], 'us');
+  t.totInv = t.in.rInv + t.us.rInv; t.totPInv = t.in.rPInv + t.us.rPInv; t.totVal = t.in.rVal + t.us.rVal;
+  t.totDay = t.in.rDay + t.us.rDay; t.totPrev = t.in.rPrev + t.us.rPrev; t.totPL = t.totVal - t.totPInv;
   return t;
 }
 const p = (a, b) => b ? a / b * 100 : 0;
 
 // ---------- rendering ----------
 function renderOverall() {
-  const t = totals(data.accounts), inPL = t.inVal - t.inPInv, usPL = t.usVal - t.usPInv;
+  const t = totals(data.accounts), I = t.in, U = t.us;
+  const fd = fx && fxPrev ? fx - fxPrev : 0;
   $('overall').innerHTML = `
+    <div class="fxcard">
+      <div><div class="lbl">💵 USD → INR (live)</div>
+        <div class="fxval">${fx ? '₹' + fx.toFixed(2) : '--'}</div></div>
+      <div style="text-align:right">
+        <div class="${sign(fd)}" style="font-size:15px;font-weight:600">${fx && fxPrev ? `${fd > 0 ? '▲' : fd < 0 ? '▼' : ''} ${Math.abs(fd).toFixed(2)} (${pct((fx / fxPrev - 1) * 100)})` : ''}</div>
+        <div class="muted" style="font-size:12px">${fxPrev ? 'Prev close ₹' + fxPrev.toFixed(2) : ''}</div>
+        <div class="muted" style="font-size:11px">${fx ? '$1 = ₹' + fx.toFixed(4) + ' · ₹100 = $' + (100 / fx).toFixed(3) : ''}</div></div>
+    </div>
+    ${niftyCard()}
     <div class="hero ${sign(t.totDay)}">
       <div class="lbl">Today's Change · India + US</div>
       <div class="big ${sign(t.totDay)}">${signed(inr, t.totDay)}</div>
       <div class="${sign(t.totDay)}">${pct(p(t.totDay, t.totPrev))}</div>
+      <div class="muted" style="font-size:11px;margin-top:4px">Resets daily at 8:30 AM IST</div>
     </div>
     <div class="grid">
       <div class="card"><div class="lbl">Current Value</div><div class="val">${inr(t.totVal)}</div>
         <div class="sub">Invested ${inr(t.totInv)}</div></div>
       <div class="card"><div class="lbl">Total P&L</div><div class="val ${sign(t.totPL)}">${signed(inr, t.totPL)}</div>
         <div class="sub ${sign(t.totPL)}">${pct(p(t.totPL, t.totPInv))}</div></div>
-      <div class="card"><div class="lbl">🇮🇳 India</div><div class="val">${inr(t.inVal)}</div>
-        <div class="sub">Today <span class="${sign(t.inDay)}">${signed(inr, t.inDay)} ${pct(p(t.inDay, t.inPrev))}</span></div>
-        <div class="sub">P&L <span class="${sign(inPL)}">${signed(inr, inPL)}</span></div></div>
-      <div class="card"><div class="lbl">🇺🇸 US</div><div class="val">${usd(t.usVal, 0)} <span class="muted" style="font-size:12px">≈${inr(t.usVal * (fx || 0))}</span></div>
-        <div class="sub">Today <span class="${sign(t.usDay)}">${signed(usd, t.usDay)} ${pct(p(t.usDay, t.usPrev))}</span></div>
-        <div class="sub">P&L <span class="${sign(usPL)}">${signed(usd, usPL)}</span></div></div>
+      <div class="card"><div class="lbl">🇮🇳 India</div><div class="val">${inr(I.rVal)}</div>
+        <div class="sub">Today <span class="${sign(I.rDay)}">${signed(inr, I.rDay)} ${pct(p(I.rDay, I.rPrev))}</span></div>
+        <div class="sub">P&L <span class="${sign(I.rPl)}">${signed(inr, I.rPl)} ${pct(p(I.rPl, I.rPInv))}</span></div></div>
+      <div class="card"><div class="lbl">🇺🇸 US</div><div class="val">${inr(U.rVal)} <span class="muted" style="font-size:12px">${usd(U.value, 0)}</span></div>
+        <div class="sub">Today <span class="${sign(U.rDay)}">${signed(inr, U.rDay)} ${pct(p(U.day, U.prev))}</span></div>
+        <div class="sub">P&L <span class="${sign(U.rPl)}">${signed(inr, U.rPl)} ${pct(p(U.rPl, U.rPInv))}</span></div>
+        <div class="sub">in $ <span class="${sign(U.pl)}">${signed(usd, U.pl)} ${pct(p(U.pl, U.pinv))}</span></div></div>
+    </div>`;
+}
+
+// NIFTY 50 shows its last session's move (like any market app), marked "closed" outside market hours.
+function niftyCard() {
+  const q = quotes[NIFTY] || {}, v = q.price, pc = q.prevClose, d = v != null && pc ? v - pc : 0;
+  const n = x => x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const when = q.time ? new Date(q.time * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  const closed = q.time && Date.now() - q.time * 1000 > 10 * 60e3;
+  return `<div class="fxcard">
+      <div><div class="lbl">📊 NIFTY 50</div>
+        <div class="fxval">${v != null ? n(v) : '--'}</div></div>
+      <div style="text-align:right">
+        <div class="${sign(d)}" style="font-size:15px;font-weight:600">${v != null && pc ? `${d > 0 ? '▲' : d < 0 ? '▼' : ''} ${n(Math.abs(d))} (${pct((v / pc - 1) * 100)})` : ''}</div>
+        <div class="muted" style="font-size:12px">${pc ? 'Prev close ' + n(pc) : ''}</div>
+        <div class="muted" style="font-size:11px">${when ? (closed ? 'Closed · ' : 'Live · ') + when : ''}</div></div>
     </div>`;
 }
 
@@ -211,23 +257,48 @@ function renderChips() {
 }
 
 function section(a, mkt) {
-  const isIn = mkt === 'india', m = isIn ? inr : usd, c = calc(a[mkt], mkt);
-  const rows = c.rows.map((r, i) => r.q.price == null
-    ? `<div class="stock" data-mkt="${mkt}" data-i="${i}"><div class="l"><div class="sym">${esc(r.h.symbol)}${exTag(mkt, r.h)}</div>
-         <div class="ln">${r.h.qty} @ ${m(r.h.avg, 2)}</div></div>
-         <div class="r"><div class="ln" style="color:#f59e0b">${r.q.error ? 'Quote unavailable' : 'Loading…'}</div></div></div>`
-    : `<div class="stock" data-mkt="${mkt}" data-i="${i}">
-        <div class="l"><div class="sym">${esc(r.h.symbol)}${exTag(mkt, r.h)}</div><div class="nm">${esc(r.q.name || '')}</div>
-          <div class="ln">${r.h.qty} @ ${m(r.h.avg, 2)} · Inv ${m(r.inv)}</div></div>
-        <div class="r"><div class="ltp">${m(r.q.price, 2)} <span class="${sign(r.dpct)}" style="font-size:12px">${pct(r.dpct)}</span></div>
-          <div class="ln">Today <span class="${sign(r.dchg)}">${signed(x => m(x, isIn ? 0 : 2), r.dchg)}</span></div>
-          <div class="ln">${m(r.val)} · <span class="${sign(r.pl)}">${signed(m, r.pl)} (${pct(r.plpct)})</span></div></div>
-      </div>`).join('');
-  return `<div class="section">
-    <div class="shead"><div class="t"><span>${isIn ? '🇮🇳 Indian Stocks (NSE + BSE)' : '🇺🇸 US Stocks'}</span><span>${m(c.value)}</span></div>
-      <div class="s">Today <span class="${sign(c.day)}">${signed(m, c.day)} ${pct(p(c.day, c.prev))}</span>
-        · P&L <span class="${sign(c.pl)}">${signed(m, c.pl)} ${pct(p(c.pl, c.pinv))}</span>
-        · Inv ${m(c.invested)}${!isIn && fx ? ` · ≈${inr(c.value * fx)}` : ''}</div></div>
+  const isIn = mkt === 'india', c = calc(a[mkt], mkt);
+  const pending = r => `<div class="r"><div class="ln" style="color:#f59e0b">${r.q.error ? 'Quote unavailable' : 'Loading…'}</div></div>`;
+  const rows = c.rows.map((r, i) => {
+    const h = r.h, head = `<div class="sym">${esc(h.symbol)}${exTag(mkt, h)}</div>`;
+    if (isIn) return r.q.price == null
+      ? `<div class="stock" data-mkt="${mkt}" data-i="${i}"><div class="l">${head}<div class="ln">${h.qty} @ ${inr(h.avg, 2)}</div></div>${pending(r)}</div>`
+      : `<div class="stock" data-mkt="${mkt}" data-i="${i}">
+          <div class="l">${head}<div class="nm">${esc(r.q.name || '')}</div>
+            <div class="ln">${h.qty} @ ${inr(h.avg, 2)} · Inv ${inr(r.inv)}</div></div>
+          <div class="r"><div class="ltp">${inr(r.q.price, 2)} <span class="${sign(r.dpct)}" style="font-size:12px">${pct(r.dpct)}</span></div>
+            <div class="ln">Today <span class="${sign(r.dchg)}">${signed(inr, r.dchg)}</span></div>
+            <div class="ln">${inr(r.val)} · <span class="${sign(r.pl)}">${signed(inr, r.pl)} (${pct(r.plpct)})</span></div></div>
+        </div>`;
+    // US stock: $ and ₹ side by side
+    const buy = `${h.qty} @ ${usd(h.avg)} · ${h.buyFx ? `bought at ₹${h.buyFx.toFixed(2)}/$` : 'rate not set *'}`;
+    const invLn = `Inv ${inr(r.rInv)} · ${usd(r.inv)}`;
+    // ₹ P&L = stock gain (in $, at today's rate) + currency gain (rupee change on the $ invested)
+    const fxGain = h.buyFx && fx ? r.inv * (fx - h.buyFx) : 0, stockGain = (r.pl || 0) * (fx || 0);
+    const split = h.buyFx && r.q.price != null ? `<div class="ln">Stock <span class="${sign(stockGain)}">${signed(inr, stockGain)}</span>
+       · Currency <span class="${sign(fxGain)}">${signed(inr, fxGain)}</span></div>` : '';
+    return r.q.price == null
+      ? `<div class="stock" data-mkt="${mkt}" data-i="${i}"><div class="l">${head}<div class="ln">${buy}</div></div>${pending(r)}</div>`
+      : `<div class="stock" data-mkt="${mkt}" data-i="${i}">
+          <div class="l">${head}<div class="nm">${esc(r.q.name || '')}</div>
+            <div class="ln">${buy}</div><div class="ln">${invLn}</div></div>
+          <div class="r"><div class="ltp">${usd(r.q.price)} <span class="${sign(r.dpct)}" style="font-size:12px">${pct(r.dpct)}</span></div>
+            <div class="ln">≈ ${inr(r.q.price * (fx || 0), 2)}</div>
+            <div class="ln">Today <span class="${sign(r.rDchg)}">${signed(inr, r.rDchg)} (${signed(usd, r.dchg)})</span></div>
+            <div class="ln">${inr(r.rVal)} · <span class="${sign(r.rPl)}">${signed(inr, r.rPl)} (${pct(r.rPlpct)})</span></div>
+            <div class="ln">in $ <span class="${sign(r.pl)}">${signed(usd, r.pl)} (${pct(r.plpct)})</span></div>${split}</div>
+        </div>`;
+  }).join('');
+  const head = isIn
+    ? `<div class="t"><span>🇮🇳 Indian Stocks (NSE + BSE)</span><span>${inr(c.value)}</span></div>
+       <div class="s">Today <span class="${sign(c.day)}">${signed(inr, c.day)} ${pct(p(c.day, c.prev))}</span>
+         · P&L <span class="${sign(c.pl)}">${signed(inr, c.pl)} ${pct(p(c.pl, c.pinv))}</span> · Inv ${inr(c.invested)}</div>`
+    : `<div class="t"><span>🇺🇸 US Stocks</span><span>${inr(c.rVal)} <span class="muted" style="font-size:12px">${usd(c.value)}</span></span></div>
+       <div class="s">Today <span class="${sign(c.rDay)}">${signed(inr, c.rDay)} (${signed(usd, c.day)}) ${pct(p(c.day, c.prev))}</span>
+         · P&L <span class="${sign(c.rPl)}">${signed(inr, c.rPl)} ${pct(p(c.rPl, c.rPInv))}</span>
+         (<span class="${sign(c.pl)}">${signed(usd, c.pl)}</span>) · Inv ${inr(c.rInv)} · ${usd(c.invested)}</div>
+       ${c.rows.some(r => !r.h.buyFx) ? `<div class="s">* USD/INR rate when bought not set — ₹ invested uses today's rate. Tap the stock to add it.</div>` : ''}`;
+  return `<div class="section"><div class="shead">${head}</div>
     ${rows || `<div class="empty">No ${isIn ? 'Indian' : 'US'} stocks yet</div>`}
     <button class="addbtn" data-add="${mkt}">＋ Add ${isIn ? 'NSE / BSE' : 'US'} stock</button></div>`;
 }
@@ -290,6 +361,9 @@ function stockSheet(a, mkt, idx) {
     <div id="sRes" class="results"></div>
     <label>Quantity</label><input id="sQty" type="number" inputmode="decimal" step="any" value="${h ? h.qty : ''}">
     <label>Average price (${isIn ? '₹' : '$'})</label><input id="sAvg" type="number" inputmode="decimal" step="any" value="${h ? h.avg : ''}">
+    ${isIn ? '' : `<label>USD → INR rate when you bought (optional)</label>
+      <input id="sFx" type="number" inputmode="decimal" step="any" value="${h && h.buyFx ? h.buyFx : ''}" placeholder="e.g. 88.50 · today ${fx ? fx.toFixed(2) : '--'}">
+      <div class="hint" id="sRate"></div>`}
     <div class="msg" id="sMsg"></div>
     <div class="btns">${h ? '<button class="danger" id="sDel">Delete</button>' : ''}
       <button id="sCancel">Cancel</button><button class="primary" id="sSave">Save</button></div>`);
@@ -319,6 +393,14 @@ function stockSheet(a, mkt, idx) {
       }, 350);
     };
   }
+  if (!isIn) {
+    const showRate = () => {
+      const q = parseFloat($('sQty').value), a$ = parseFloat($('sAvg').value), r = parseFloat($('sFx').value);
+      $('sRate').textContent = q > 0 && a$ > 0 && r > 0
+        ? `You paid ${inr(q * a$ * r)} for ${usd(q * a$)}` : 'Leave blank to use today\'s rate. If bought on different dates, use the average rate.';
+    };
+    ['sQty', 'sAvg', 'sFx'].forEach(id => $(id).addEventListener('input', showRate)); showRate();
+  }
   if (h) $('sDel').onclick = () => {
     if (!confirm(`Remove ${h.symbol}?`)) return;
     a[mkt].splice(idx, 1); api.save(); closeSheet(); render();
@@ -337,8 +419,11 @@ function stockSheet(a, mkt, idx) {
       quotes[ys] = q;
     }
     const existing = h || a[mkt].find(x => hSym(mkt, x) === ys);
-    if (existing) { existing.qty = qty; existing.avg = avg; }
-    else a[mkt].push(isIn ? { symbol, ex: exch, qty, avg } : { symbol, qty, avg });
+    const buyFx = isIn ? NaN : parseFloat($('sFx').value);
+    if (!isIn && $('sFx').value.trim() && !(buyFx > 0)) { $('sMsg').textContent = 'Enter a valid USD → INR rate, or leave it blank.'; return; }
+    const target = existing || (a[mkt].push(isIn ? { symbol, ex: exch } : { symbol }), a[mkt][a[mkt].length - 1]);
+    target.qty = qty; target.avg = avg;
+    if (!isIn) { if (buyFx > 0) target.buyFx = buyFx; else delete target.buyFx; }
     api.save(); closeSheet(); render();
   };
 }
@@ -365,7 +450,7 @@ let refreshing = false;
 async function refresh() {
   countdown = REFRESH_SEC;
   if (refreshing) return; refreshing = true;
-  const syms = new Set(['USDINR=X']);
+  const syms = new Set(['USDINR=X', NIFTY]);
   data.accounts.forEach(a => { a.india.forEach(h => syms.add(hSym('india', h))); a.us.forEach(h => syms.add(h.symbol)); });
   try {
     const r = await api.quotes([...syms]);

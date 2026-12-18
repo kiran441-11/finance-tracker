@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         return o;
     }
 
-    /** Yahoo Finance chart API: price, previous close, name. */
+    /** Yahoo Finance chart API: price, previous close, last trade time, name. */
     private static JSONObject fetchQuote(String symbol) {
         HttpURLConnection c = null;
         try {
@@ -182,6 +182,7 @@ public class MainActivity extends Activity {
             double prev = meta.optDouble("chartPreviousClose", meta.optDouble("previousClose", price));
             o.put("price", price);
             o.put("prevClose", Double.isNaN(prev) ? price : prev);
+            o.put("time", meta.optLong("regularMarketTime", 0)); // last trade, epoch seconds
             o.put("currency", meta.optString("currency"));
             o.put("name", meta.optString("shortName", meta.optString("longName", symbol)));
             return o;
