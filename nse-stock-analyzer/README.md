@@ -8,6 +8,16 @@ Android app that analyzes any NSE-listed stock:
 - 44 financial and market ratios compared with peer companies in the same industry
 - 4 years of income statement, balance sheet and cash flow
 - Analyst EPS / revenue estimates, 1-year performance vs NIFTY 50, and recent news
+- **Quarterly results for the last 2 years**: results date, net profit, EPS vs estimate, a results-based
+  target price, the highest/lowest price during each quarter and after each results day, and whether the
+  target was reached
+- **Seasonality**: how the stock usually moves in each quarter (about 10 years), compared with NIFTY 50
+
+**📊 Screener & picks** (NIFTY 50 or ~180 sector leaders):
+
+- **Undervalued / Overvalued** stocks side by side, using the same fair-value models
+- **Buy this quarter**: top 10 by valuation upside, analyst rating, growth, financial health and seasonality
+- **Next quarter seasonal picks**: stocks that historically rise and beat NIFTY 50 in the coming quarter
 
 Data comes from Yahoo Finance and Google News; no login or API key is needed.
 
